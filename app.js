@@ -705,7 +705,7 @@
     }
 
     try {
-      res = await fetch('/chat', {
+      res = await fetch('https://xlex-ai-j4it.onrender.com/chat', {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
         body,

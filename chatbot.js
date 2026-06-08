@@ -28,7 +28,7 @@
   ───────────────────────────────────────────────── */
   const CONFIG = Object.assign(
     {
-      apiEndpoint:    '/chat',                      // POST endpoint
+      apiEndpoint:    'https://xlex-ai-j4it.onrender.com/chat',                      // POST endpoint
       botName:        'AI Assistant',               // Sidebar title
       botSubtitle:    'XLEX Query assistant', // Status text
       welcomeMessage: 'Hello! I\'m your AI assistant. Ask me anything — I\'m here to help.',
