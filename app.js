@@ -923,20 +923,21 @@
 
     const panel = document.createElement('div');
     Object.assign(panel.style, {
-      position:   'absolute',
-      top:        '0', left: '0', bottom: '0',
-      width:      '320px',
-      background: '#1c1c1a',
-      borderRight:'1px solid rgba(255,255,255,0.08)',
-      display:    'flex',
+      position:      'absolute',
+      top:           '0', left: '0', bottom: '0',
+      width:         '320px',
+      background:    '#1c1c1a',
+      borderRight:   '1px solid rgba(255,255,255,0.08)',
+      display:       'flex',
       flexDirection: 'column',
-      padding:    '24px 16px',
-      gap:        '8px',
-      overflowY:  'auto',
+      padding:       '24px 16px',
+      gap:           '8px',
+      overflowY:     'hidden',
     });
 
+    // ── Header row: title + close ──
     const header = document.createElement('div');
-    header.style.cssText = 'display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;padding:0 8px;';
+    header.style.cssText = 'display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;padding:0 8px;flex-shrink:0;';
     header.innerHTML = `
       <span style="color:#e5e2e0;font-weight:600;font-size:18px;">History</span>
       <button id="xlex-history-close" style="width:32px;height:32px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:none;border:none;cursor:pointer;color:#9e9e9e;transition:background 0.2s;" onmouseenter="this.style.background='rgba(255,255,255,0.08)'" onmouseleave="this.style.background='none'">
@@ -944,40 +945,114 @@
       </button>`;
     panel.appendChild(header);
 
+    // ── Search bar ──
+    const searchWrapper = document.createElement('div');
+    searchWrapper.style.cssText = 'display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:12px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.08);margin:0 2px 12px;flex-shrink:0;transition:border-color 0.2s;';
+    searchWrapper.innerHTML = `
+      <span class="material-symbols-outlined" style="font-size:16px;color:rgba(229,226,224,0.45);flex-shrink:0;">search</span>
+      <input id="xlex-history-search"
+        type="text"
+        placeholder="Search conversations…"
+        style="flex:1;background:none;border:none;outline:none;color:#e5e2e0;font-size:13px;caret-color:#e2c28a;"
+        autocomplete="off"
+      />
+      <button id="xlex-history-search-clear" style="display:none;background:none;border:none;cursor:pointer;padding:0;color:rgba(229,226,224,0.4);line-height:1;" title="Clear search">
+        <span class="material-symbols-outlined" style="font-size:14px;">close</span>
+      </button>`;
+    panel.appendChild(searchWrapper);
+
+    // ── Scrollable list ──
     const listEl = document.createElement('div');
     listEl.id = 'xlex-history-list';
-    listEl.style.cssText = 'display:flex;flex-direction:column;gap:4px;';
+    listEl.style.cssText = 'display:flex;flex-direction:column;gap:4px;overflow-y:auto;flex:1;padding-right:2px;';
     panel.appendChild(listEl);
 
     historyPanelEl.appendChild(panel);
     document.body.appendChild(historyPanelEl);
 
+    // Events
     historyPanelEl.addEventListener('click', e => {
       if (e.target === historyPanelEl) closeHistoryPanel();
     });
     document.getElementById('xlex-history-close').addEventListener('click', closeHistoryPanel);
+
+    // Search input → filter list live
+    const searchInput = document.getElementById('xlex-history-search');
+    const clearBtn    = document.getElementById('xlex-history-search-clear');
+
+    searchWrapper.addEventListener('focusin', () => {
+      searchWrapper.style.borderColor = 'rgba(226,194,138,0.4)';
+    });
+    searchWrapper.addEventListener('focusout', () => {
+      searchWrapper.style.borderColor = 'rgba(255,255,255,0.08)';
+    });
+
+    searchInput.addEventListener('input', () => {
+      const q = searchInput.value.trim();
+      clearBtn.style.display = q ? 'block' : 'none';
+      renderHistoryPanel(q);
+    });
+
+    clearBtn.addEventListener('click', () => {
+      searchInput.value = '';
+      clearBtn.style.display = 'none';
+      searchInput.focus();
+      renderHistoryPanel('');
+    });
   }
 
   function openHistoryPanel() {
-    renderHistoryPanel();
-    if (historyPanelEl) historyPanelEl.style.display = 'block';
+    renderHistoryPanel('');
+    if (historyPanelEl) {
+      historyPanelEl.style.display = 'block';
+      // Reset search on open
+      const inp = document.getElementById('xlex-history-search');
+      const clr = document.getElementById('xlex-history-search-clear');
+      if (inp) { inp.value = ''; inp.focus(); }
+      if (clr) clr.style.display = 'none';
+    }
   }
   function closeHistoryPanel() {
     if (historyPanelEl) historyPanelEl.style.display = 'none';
   }
 
-  function renderHistoryPanel() {
+  function renderHistoryPanel(searchQuery) {
     const list = document.getElementById('xlex-history-list');
     if (!list) return;
     loadChats();
+
+    const q = (searchQuery || '').trim().toLowerCase();
+
+    // Filter by search query (match against title and first message text)
+    const filtered = q
+      ? chats.filter(c => {
+          const title = (c.title || '').toLowerCase();
+          const firstMsg = (c.messages?.[0]?.text || c.messages?.[0]?.content || '').toLowerCase();
+          return title.includes(q) || firstMsg.includes(q);
+        })
+      : chats;
 
     if (chats.length === 0) {
       list.innerHTML = '<p style="color:rgba(255,255,255,0.35);font-size:13px;text-align:center;padding:24px 8px;">No conversations yet</p>';
       return;
     }
 
+    if (filtered.length === 0) {
+      list.innerHTML = `<p style="color:rgba(255,255,255,0.35);font-size:13px;text-align:center;padding:24px 8px;">No results for "<em>${escText(searchQuery)}</em>"</p>`;
+      return;
+    }
+
+    // Highlight matching text in title
+    function highlightMatch(text, query) {
+      if (!query) return escText(text);
+      const safe = escText(text);
+      const safeQ = escText(query);
+      return safe.replace(new RegExp(`(${safeQ.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')})`, 'gi'),
+        '<mark style="background:rgba(226,194,138,0.3);color:#e2c28a;border-radius:2px;padding:0 1px;">$1</mark>');
+    }
+
     list.innerHTML = '';
-    chats.forEach(c => {
+    filtered.forEach(c => {
       const row = document.createElement('div');
       row.style.cssText = 'display:flex;align-items:center;gap:4px;';
 
@@ -996,7 +1071,7 @@
       btn.onmouseleave = () => { btn.style.background = c.id===activeChatId ? 'rgba(255,255,255,0.08)':'none'; btn.style.color = c.id===activeChatId ? '#e5e2e0':'rgba(229,226,224,0.6)'; };
       btn.innerHTML = `
         <span class="material-symbols-outlined" style="font-size:16px;flex-shrink:0;">chat_bubble</span>
-        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escText(c.title)}</span>`;
+        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${highlightMatch(c.title, q)}</span>`;
       btn.addEventListener('click', () => { loadConversation(c.id); closeHistoryPanel(); });
 
       const delBtn = document.createElement('button');
@@ -1009,7 +1084,8 @@
         chats = chats.filter(x => x.id !== c.id);
         if (activeChatId === c.id) startNewChat();
         saveChats();
-        renderHistoryPanel();
+        const currentSearch = (document.getElementById('xlex-history-search')?.value || '');
+        renderHistoryPanel(currentSearch);
         renderSidebarHistory();
       });
 
